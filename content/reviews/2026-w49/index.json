@@ -1,0 +1,32 @@
+[
+  {
+    "slug": "alternativas-booksy-barberias",
+    "title": "Alternativas a Booksy para barberías: marketplace o agenda propia",
+    "description": "Compara marketplace y agenda propia para tu barbería: Booksy, Fresha y trujas, con costes separados, límites y comprobaciones antes de cambiar.",
+    "canonicalPath": "/recursos/alternativas-booksy-barberias"
+  },
+  {
+    "slug": "dejar-citas-whatsapp-barberia",
+    "title": "Cómo dejar de dar citas por WhatsApp sin dejar de atender a tus clientes",
+    "description": "Protocolo y mensajes manuales para dirigir las citas de WhatsApp a una agenda, atender excepciones y distinguir una solicitud de una reserva confirmada.",
+    "canonicalPath": "/recursos/dejar-citas-whatsapp-barberia"
+  },
+  {
+    "slug": "boton-reservar-google-barberia",
+    "title": "Cómo poner el botón de reservar en Google en tu barbería: enlace propio o proveedor",
+    "description": "Distingue enlace propio y Reserva con Google, comprueba los requisitos del destino y revisa el recorrido antes de añadir reservas a tu Perfil de Empresa.",
+    "canonicalPath": "/recursos/boton-reservar-google-barberia"
+  },
+  {
+    "slug": "agenda-varios-barberos",
+    "title": "Agenda para una barbería con varios barberos: organiza capacidad, horarios y permisos",
+    "description": "Organiza horarios, disponibilidad y permisos por profesional con una matriz de capacidad y una checklist para evaluar una agenda con varios barberos.",
+    "canonicalPath": "/recursos/agenda-varios-barberos"
+  },
+  {
+    "slug": "recordatorios-email-barberia",
+    "title": "Recordatorios de citas por email para tu barbería: qué hace trujas y qué debes comprobar",
+    "description": "Conoce el recorrido implementado de confirmaciones y recordatorios por email de trujas, sus límites y las comprobaciones operativas aún pendientes.",
+    "canonicalPath": "/recursos/recordatorios-email-barberia"
+  }
+]
