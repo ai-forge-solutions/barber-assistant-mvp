@@ -9,7 +9,7 @@ type SubscriptionSummary = {
 }
 
 export type DashboardAccess = {
-  shop: { id: string; name?: string; slug?: string; logo_url?: string | null; owner_id?: string } | null
+  shop: { id: string; name?: string; slug?: string; timezone?: string; logo_url?: string | null; owner_id?: string } | null
   barber: { id: string; shop_id: string; user_id: string; is_active?: boolean } | null
   isOwner: boolean
   subscription: SubscriptionSummary | null
@@ -46,7 +46,7 @@ async function getSubscription(shopId: string) {
 export async function getDashboardAccess(userId: string): Promise<DashboardAccess> {
   const { data: ownedShop } = await supabaseAdmin
     .from('shops')
-    .select('id, name, slug, logo_url, owner_id')
+    .select('id, name, slug, timezone, logo_url, owner_id')
     .eq('owner_id', userId)
     .order('created_at', { ascending: false })
     .limit(1)
@@ -72,7 +72,7 @@ export async function getDashboardAccess(userId: string): Promise<DashboardAcces
 
   const { data: shop } = await supabaseAdmin
     .from('shops')
-    .select('id, name, slug, logo_url, owner_id')
+    .select('id, name, slug, timezone, logo_url, owner_id')
     .eq('id', barber.shop_id)
     .maybeSingle()
 

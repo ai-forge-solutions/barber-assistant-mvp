@@ -2,8 +2,8 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { format, isFuture, addHours } from 'date-fns'
-import { es } from 'date-fns/locale'
+import { isFuture, addHours } from 'date-fns'
+import { DEFAULT_TIMEZONE, dateTimeLabel } from '@/lib/utils/timezone'
 import { createClient } from '@/lib/supabase/client'
 import StatusBadge, { AppointmentStatus } from '@/components/ui/StatusBadge'
 import PublicNav from '@/components/nav/PublicNav'
@@ -14,8 +14,7 @@ interface Appointment {
   ends_at: string
   status: AppointmentStatus
   service: { name: string; duration_min: number; price: number }
-  barber: { display_name: string }
-  shop: { name: string; slug: string }
+  barber: { display_name: string; shop?: { name: string; slug: string; timezone: string } | null }
 }
 
 export default function MisCitasPage() {
@@ -97,10 +96,10 @@ export default function MisCitasPage() {
                   <div className="flex items-start justify-between gap-2 mb-2">
                     <div>
                       <p className="font-['Oswald'] font-bold text-[18px] text-[#111111]">
-                        {format(new Date(a.starts_at), "EEE d MMM · HH:mm", { locale: es })}
+                        {dateTimeLabel(a.starts_at, a.barber?.shop?.timezone ?? DEFAULT_TIMEZONE)}
                       </p>
                       <p className="font-['DM_Sans'] text-[13px] text-[#555555] mt-0.5">
-                        {a.service?.name} con {a.barber?.display_name} · {a.shop?.name}
+                        {a.service?.name} con {a.barber?.display_name} · {a.barber?.shop?.name}
                       </p>
                     </div>
                     <StatusBadge status={a.status} />
@@ -115,9 +114,9 @@ export default function MisCitasPage() {
                         {cancelling === a.id ? 'Cancelando…' : 'Cancelar'}
                       </button>
                     )}
-                    {a.shop?.slug && (
+                    {a.barber?.shop?.slug && (
                       <a
-                        href={`/${a.shop.slug}/reservar`}
+                        href={`/${a.barber?.shop.slug}/reservar`}
                         className="bg-transparent text-[#555555] border border-[#E5E5E5] font-['Oswald'] font-semibold text-[12px] tracking-[0.08em] uppercase px-4 py-2 rounded-sm hover:border-[#111111] hover:text-[#111111] transition-colors min-h-[44px] flex items-center"
                       >
                         Repetir reserva
@@ -139,10 +138,10 @@ export default function MisCitasPage() {
                 <li key={a.id} className="flex items-center justify-between border border-[#E5E5E5] rounded-sm px-4 py-3">
                   <div>
                     <p className="font-['DM_Sans'] text-[14px] text-[#555555]">
-                      {format(new Date(a.starts_at), "d MMM yyyy · HH:mm", { locale: es })}
+                      {dateTimeLabel(a.starts_at, a.barber?.shop?.timezone ?? DEFAULT_TIMEZONE, { year: true })}
                     </p>
                     <p className="font-['DM_Sans'] text-[12px] text-[#999999]">
-                      {a.service?.name} · {a.shop?.name}
+                      {a.service?.name} · {a.barber?.shop?.name}
                     </p>
                   </div>
                   <StatusBadge status={a.status} />

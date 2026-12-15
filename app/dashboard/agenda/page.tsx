@@ -5,12 +5,13 @@ import Link from 'next/link'
 import { format, addDays, subDays } from 'date-fns'
 import { es } from 'date-fns/locale'
 import AppointmentCard, { AppointmentCardData } from '@/components/ui/AppointmentCard'
+import { DEFAULT_TIMEZONE, timeIn } from '@/lib/utils/timezone'
 import StatusBadge, { AppointmentStatus } from '@/components/ui/StatusBadge'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
 interface Barber { id: string; display_name: string; is_active: boolean }
-interface Shop { id: string; slug: string }
+interface Shop { id: string; slug: string; timezone?: string }
 interface Appointment {
   id: string
   starts_at: string
@@ -25,10 +26,6 @@ interface Appointment {
 
 function dateKey(d: Date) {
   return format(d, 'yyyy-MM-dd')
-}
-
-function timeLabel(iso: string) {
-  return format(new Date(iso), 'HH:mm')
 }
 
 // ── Main ─────────────────────────────────────────────────────────────────────
@@ -169,6 +166,8 @@ export default function AgendaPage() {
       setBlockLoading(false)
     }
   }
+
+  const timeLabel = (iso: string) => timeIn(iso, shop?.timezone ?? DEFAULT_TIMEZONE)
 
   // ── Card data adapter ─────────────────────────────────────────────────────
 

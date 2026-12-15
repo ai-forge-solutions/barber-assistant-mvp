@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { useParams, useRouter } from 'next/navigation'
+import { DEFAULT_TIMEZONE, addDaysKey, dateKeyIn } from '@/lib/utils/timezone'
 
 const DAYS = [
   { key: 1, label: 'Lunes' },
@@ -47,13 +48,7 @@ const DEFAULT_SCHEDULE: DaySchedule[] = DAYS.map(({ key }) => ({
 }))
 
 function todayKey() {
-  return new Date().toISOString().slice(0, 10)
-}
-
-function addDaysKey(date: string, days: number) {
-  const d = new Date(`${date}T00:00:00`)
-  d.setDate(d.getDate() + days)
-  return d.toISOString().slice(0, 10)
+  return dateKeyIn(new Date(), DEFAULT_TIMEZONE)
 }
 
 function formatDate(date: string) {
@@ -110,10 +105,6 @@ function nationalHolidays(fromDate: string): Holiday[] {
     .sort((a, b) => a.date.localeCompare(b.date))
 }
 
-function isSameDate(iso: string, date: string) {
-  return iso.slice(0, 10) === date
-}
-
 export default function HorarioPage() {
   const params = useParams()
   const router = useRouter()
@@ -129,6 +120,8 @@ export default function HorarioPage() {
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
+
+  const [timezone, setTimezone] = useState(DEFAULT_TIMEZONE)
 
   const holidays = nationalHolidays(todayKey())
 
@@ -146,6 +139,10 @@ export default function HorarioPage() {
         const barber = barbers.find((b: { id: string; display_name: string }) => b.id === barberId)
         if (barber) setBarberName(barber.display_name)
       }
+
+      const shopRes = await fetch('/api/dashboard/shop')
+      const shop = shopRes.ok ? await shopRes.json() : null
+      if (shop?.timezone) setTimezone(shop.timezone)
 
       const schedRes = await fetch(`/api/barbers/${barberId}/schedule`)
       const existing = schedRes.ok ? await schedRes.json() : []
@@ -395,7 +392,7 @@ export default function HorarioPage() {
               <div key={slot.id} className="flex items-center justify-between gap-3 border border-[#E5E5E5] rounded-sm p-4">
                 <div>
                   <p className="font-['Oswald'] font-semibold text-[14px] uppercase text-[#111111]">{slot.reason}</p>
-                  <p className="font-['DM_Sans'] text-[13px] text-[#777777]">{formatDate(slot.starts_at.slice(0, 10))} → {formatDate(addDaysKey(slot.ends_at.slice(0, 10), -1))}</p>
+                  <p className="font-['DM_Sans'] text-[13px] text-[#777777]">{formatDate(dateKeyIn(slot.starts_at, timezone))} → {formatDate(addDaysKey(dateKeyIn(slot.ends_at, timezone), -1))}</p>
                 </div>
                 <button onClick={() => deleteBlock(slot.id).then(loadBlocks).catch(() => setError('No hemos podido eliminar el bloqueo.'))} className="font-['Oswald'] font-semibold text-[12px] tracking-[0.08em] uppercase text-[#C8102E] min-h-[44px] px-2">Eliminar</button>
               </div>
@@ -408,7 +405,7 @@ export default function HorarioPage() {
         <div className="flex flex-col gap-3">
           <p className="font-['DM_Sans'] text-[13px] text-[#777777]">Festivos nacionales ordenados desde hoy. Marca los que quieras bloquear para este barbero.</p>
           {holidays.map((holiday) => {
-            const existing = blockedSlots.find((slot) => slot.reason === `Festivo: ${holiday.name}` && isSameDate(slot.starts_at, holiday.date))
+            const existing = blockedSlots.find((slot) => slot.reason === `Festivo: ${holiday.name}` && dateKeyIn(slot.starts_at, timezone) === holiday.date)
             return (
               <div key={`${holiday.date}-${holiday.name}`} className={`flex items-center justify-between gap-3 border rounded-sm p-4 ${existing ? 'border-[#111111]' : 'border-[#E5E5E5]'}`}>
                 <div>
