@@ -12,6 +12,12 @@ export interface NewAppointmentEmailData {
   timezone: string // shop timezone
 }
 
+/** Tappable number. Only dialable characters reach the HTML, since the client typed it. */
+function clientPhoneHtml(phone: string): string {
+  const number = phone.replace(/[^\d+]/g, '')
+  return number ? `<a href="tel:${number}" style="color:#1A3A6B;">${number}</a>` : 'No disponible'
+}
+
 /** Returns an HTML email body for new appointment notification sent to the barber */
 export function newAppointmentEmailHtml(data: NewAppointmentEmailData): string {
   const formattedDate = longDateLabel(data.startsAt, data.timezone)
@@ -20,7 +26,7 @@ export function newAppointmentEmailHtml(data: NewAppointmentEmailData): string {
   const rows = [
     ['Cliente', data.clientName],
     ['Email', data.clientEmail || 'No disponible'],
-    ['Móvil', data.clientPhone || 'No disponible'],
+    ['Móvil', clientPhoneHtml(data.clientPhone)],
     ['Barbería', data.shopName],
     ['Servicio', data.serviceName],
     ['Fecha', formattedDate],

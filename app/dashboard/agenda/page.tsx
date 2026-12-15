@@ -5,8 +5,8 @@ import Link from 'next/link'
 import { format, addDays, subDays } from 'date-fns'
 import { es } from 'date-fns/locale'
 import AppointmentCard, { AppointmentCardData } from '@/components/ui/AppointmentCard'
-import { ghostButton, primaryButton, secondaryButton } from '@/components/dashboard/styles'
-import { formatPhone, phoneHref } from '@/lib/dashboard/client-display'
+import PhoneLink from '@/components/dashboard/PhoneLink'
+import { ghostButton, primaryButton } from '@/components/dashboard/styles'
 import { DEFAULT_TIMEZONE, timeIn } from '@/lib/utils/timezone'
 import StatusBadge, { AppointmentStatus } from '@/components/ui/StatusBadge'
 
@@ -351,12 +351,8 @@ export default function AgendaPage() {
             </p>
 
             {activeAppt.client && (
-              <div className="grid grid-flow-col auto-cols-fr gap-2 mb-4">
-                {activeAppt.client.phone && (
-                  <a href={phoneHref(activeAppt.client.phone, 'call')} className={secondaryButton}>
-                    {formatPhone(activeAppt.client.phone)}
-                  </a>
-                )}
+              <div className="flex items-center justify-between gap-3 mb-4">
+                <PhoneLink phone={activeAppt.client.phone} name={activeAppt.client.fullName} />
                 <Link href={`/dashboard/clientes/${activeAppt.client.key}`} className={ghostButton}>Ver ficha</Link>
               </div>
             )}

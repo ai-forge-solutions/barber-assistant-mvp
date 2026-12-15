@@ -101,6 +101,7 @@ for (const [label, startsAt] of [
   assert.match(emails[0].subject, /Cita confirmada/)
   assert.match(emails[0].html, /Cita confirmada/)
   for (const email of emails) assert.match(email.html, />12:00</, 'emails show the shop time')
+  assert.match(emails[1].html, /href="tel:\+34600000000"/, 'the barber can call from the email')
   for (const email of emails) assert.doesNotMatch(email.html, /pendiente|aceptaci[oó]n/i)
 })
 

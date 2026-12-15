@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import PhoneLink from '@/components/dashboard/PhoneLink'
 import { primaryButton, secondaryButton } from '@/components/dashboard/styles'
-import { formatPhone, matchesClient, phoneHref } from '@/lib/dashboard/client-display'
+import { matchesClient, phoneHref } from '@/lib/dashboard/client-display'
 
 type ClientSummary = {
   key: string
@@ -128,23 +129,23 @@ export default function ClientesPage() {
         {filteredClients.map((client) => {
           return (
             <article key={client.key} className="border-2 border-[#111111] border-l-4 border-l-[#1A3A6B] rounded-sm bg-white px-4 py-4 flex flex-col gap-4">
-              <Link href={`/dashboard/clientes/${client.key}`} className="flex items-start gap-4">
+              <div className="flex items-start gap-4">
                 <div className="w-11 h-11 bg-[#E5E5E5] rounded-sm flex items-center justify-center shrink-0">
                   <span className="font-['Oswald'] font-bold text-[14px] text-[#555555]">
                     {initials(client.fullName)}
                   </span>
                 </div>
                 <div className="flex-1 min-w-0">
-                  <h2 className="font-['Oswald'] font-semibold text-[18px] text-[#111111] uppercase break-words">
-                    {client.fullName}
-                  </h2>
-                  <p className="font-['DM_Sans'] font-medium text-[16px] text-[#111111]">
-                    {client.phone ? formatPhone(client.phone) : 'Sin teléfono'}
-                  </p>
+                  <Link href={`/dashboard/clientes/${client.key}`} className="flex items-center justify-between gap-3 min-h-[44px]">
+                    <h2 className="font-['Oswald'] font-semibold text-[18px] text-[#111111] uppercase break-words min-w-0">
+                      {client.fullName}
+                    </h2>
+                    <span className="font-['DM_Sans'] text-[13px] text-[#1A3A6B] underline shrink-0">Ver ficha</span>
+                  </Link>
+                  <PhoneLink phone={client.phone} name={client.fullName} />
                   {client.email && <p className="font-['DM_Sans'] text-[12px] text-[#999999] truncate">{client.email}</p>}
                 </div>
-                <span className="font-['DM_Sans'] text-[13px] text-[#1A3A6B] underline shrink-0">Ver ficha</span>
-              </Link>
+              </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="border border-[#E5E5E5] rounded-sm px-3 py-2">

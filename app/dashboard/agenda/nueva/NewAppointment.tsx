@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import ClientForm, { type SavedClient } from '@/components/dashboard/ClientForm'
+import PhoneLink from '@/components/dashboard/PhoneLink'
 import { bodyText, choice, errorBox, field, ghostButton, labelText, mutedText, pageTitle, primaryButton, secondaryButton, sectionTitle } from '@/components/dashboard/styles'
 import { formatPhone, matchesClient, phoneHref } from '@/lib/dashboard/client-display'
 import { DEFAULT_TIMEZONE, addDaysKey, dateKeyIn, dateTimeLabel, timeIn } from '@/lib/utils/timezone'
@@ -160,7 +161,7 @@ export default function NewAppointment({ barberIds, initialClientKey, initialBar
           <div className="flex items-center justify-between gap-3 border-2 border-[#111111] rounded-sm px-4 py-3">
             <div className="min-w-0">
               <p className="font-['Oswald'] font-semibold text-[18px] text-[#111111] break-words">{client.fullName}</p>
-              <p className={bodyText}>{client.phone ? formatPhone(client.phone) : 'Sin teléfono'}</p>
+              <PhoneLink phone={client.phone} name={client.fullName} />
             </div>
             <button onClick={() => setClient(null)} className="font-['Oswald'] font-semibold text-[12px] tracking-[0.08em] uppercase text-[#1A3A6B] min-h-[44px] px-2">Cambiar</button>
           </div>
