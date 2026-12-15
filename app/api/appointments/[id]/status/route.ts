@@ -40,18 +40,16 @@ export async function PATCH(
   // Determine user role for this appointment
   const isClient = appointment.client_id === user.id
 
-  // Check if user is the barber
   const { data: barberRow } = await supabaseAdmin
     .from('barbers')
-    .select('id, shop_id')
+    .select('user_id, shop_id')
     .eq('id', appointment.barber_id)
-    .eq('user_id', user.id)
     .maybeSingle()
-  const isBarber = !!barberRow
+  const isBarber = barberRow?.user_id === user.id
 
-  // Check if user is the shop owner
+  // The owner manages every barber in the shop, not only their own agenda
   let isOwner = false
-  if (barberRow) {
+  if (barberRow?.shop_id) {
     const { data: shopRow } = await supabaseAdmin
       .from('shops')
       .select('id')
