@@ -1,6 +1,8 @@
 import type { NextRequest } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+import { getBarberShop } from '@/lib/booking/barber-shop'
+import { DEFAULT_TIMEZONE, dayBounds, toInstant } from '@/lib/utils/timezone'
 
 interface BarberRow {
   id: string
@@ -31,13 +33,6 @@ async function canManageBarber(barberId: string, userId: string) {
   return { allowed: true, status: 200, error: null }
 }
 
-function normalizeIso(value: unknown) {
-  if (typeof value !== 'string' || !value) return null
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return null
-  return value
-}
-
 // GET /api/blocked-slots?barberId=&from=YYYY-MM-DD&to=YYYY-MM-DD
 export async function GET(request: NextRequest) {
   const supabase = await createClient()
@@ -56,13 +51,20 @@ export async function GET(request: NextRequest) {
   const auth = await canManageBarber(barberId, user.id)
   if (!auth.allowed) return Response.json({ error: auth.error }, { status: auth.status })
 
+  const timezone = (await getBarberShop(barberId))?.timezone ?? DEFAULT_TIMEZONE
+  const fromBounds = from ? dayBounds(from, timezone) : null
+  const toBounds = to ? dayBounds(to, timezone) : null
+  if ((from && !fromBounds) || (to && !toBounds)) {
+    return Response.json({ error: 'Invalid date format. Use YYYY-MM-DD' }, { status: 400 })
+  }
+
   let query = supabaseAdmin
     .from('blocked_slots')
     .select('id, barber_id, starts_at, ends_at, reason')
     .eq('barber_id', barberId)
 
-  if (from) query = query.gte('ends_at', `${from}T00:00:00`)
-  if (to) query = query.lte('starts_at', `${to}T23:59:59`)
+  if (fromBounds) query = query.gt('ends_at', fromBounds.from)
+  if (toBounds) query = query.lt('starts_at', toBounds.to)
 
   const { data, error } = await query.order('starts_at', { ascending: true })
 
@@ -82,27 +84,23 @@ export async function POST(request: NextRequest) {
   const body = await request.json()
   const { barberId, reason } = body
 
-  let startsAt = normalizeIso(body.startsAt)
-  let endsAt = normalizeIso(body.endsAt)
+  if (!barberId) return Response.json({ error: 'barberId is required' }, { status: 400 })
 
-  if (!startsAt && !endsAt && body.date && body.startTime && body.endTime) {
-    startsAt = normalizeIso(`${body.date}T${body.startTime}:00`)
-    endsAt = normalizeIso(`${body.date}T${body.endTime}:00`)
-  }
+  const auth = await canManageBarber(barberId, user.id)
+  if (!auth.allowed) return Response.json({ error: auth.error }, { status: auth.status })
 
-  if (!barberId || !startsAt || !endsAt) {
-    return Response.json(
-      { error: 'barberId, startsAt, and endsAt are required' },
-      { status: 400 }
-    )
+  const legacy = !body.startsAt && !body.endsAt && body.date && body.startTime && body.endTime
+  const timezone = (await getBarberShop(barberId))?.timezone ?? DEFAULT_TIMEZONE
+  const startsAt = toInstant(legacy ? `${body.date}T${body.startTime}` : body.startsAt, timezone)
+  const endsAt = toInstant(legacy ? `${body.date}T${body.endTime}` : body.endsAt, timezone)
+
+  if (!startsAt || !endsAt) {
+    return Response.json({ error: 'startsAt and endsAt must be valid dates' }, { status: 400 })
   }
 
   if (new Date(endsAt).getTime() <= new Date(startsAt).getTime()) {
     return Response.json({ error: 'endsAt must be after startsAt' }, { status: 400 })
   }
-
-  const auth = await canManageBarber(barberId, user.id)
-  if (!auth.allowed) return Response.json({ error: auth.error }, { status: auth.status })
 
   const { data, error } = await supabaseAdmin
     .from('blocked_slots')

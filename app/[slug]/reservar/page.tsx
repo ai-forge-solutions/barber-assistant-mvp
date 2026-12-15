@@ -240,7 +240,7 @@ export default function ReservarPage() {
 
   function downloadIcs() {
     if (!confirmed) return
-    const fmt = (iso: string) => iso.replace(/[-:]/g, '').replace('.000', '').replace('Z', 'Z')
+    const fmt = (iso: string) => new Date(iso).toISOString().replace(/[-:]/g, '').replace('.000', '')
     const ics = `BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nDTSTART:${fmt(confirmed.startsAt)}\nDTEND:${fmt(confirmed.endsAt)}\nSUMMARY:Cita en ${shopName}\nDESCRIPTION:${booking.serviceName} con ${booking.barberName}\nLOCATION:${shopAddress}\nEND:VEVENT\nEND:VCALENDAR`
     const blob = new Blob([ics], { type: 'text/calendar' })
     const url = URL.createObjectURL(blob)

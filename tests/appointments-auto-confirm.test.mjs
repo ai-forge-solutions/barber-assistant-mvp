@@ -28,7 +28,10 @@ function loadRoute(seams) {
   return load(new URL('../app/api/appointments/route.ts', import.meta.url))
 }
 
-test('new web reservations are inserted and returned confirmed without barber acceptance', { timeout: 5000 }, async (t) => {
+for (const [label, startsAt] of [
+  ['an explicit instant', '2030-06-10T10:00:00.000Z'],
+  ["the shop's wall clock", '2030-06-10T12:00:00'],
+]) test(`new web reservations are inserted and returned confirmed without barber acceptance (${label})`, { timeout: 5000 }, async (t) => {
   const previousSecret = process.env.CANCEL_JWT_SECRET
   process.env.CANCEL_JWT_SECRET = 'offline-test-only-cancel-token-secret'
   t.after(() => {
@@ -38,7 +41,7 @@ test('new web reservations are inserted and returned confirmed without barber ac
 
   const body = {
     barberId: 'barber-test', serviceId: 'service-test', clientId: 'client-test',
-    startsAt: '2030-06-10T10:00:00.000Z',
+    startsAt,
   }
   const inserts = []
   const emails = []
@@ -58,8 +61,8 @@ test('new web reservations are inserted and returned confirmed without barber ac
           case 'services': return { data: service, error: null }
           case 'appointments': return { data: inserted ? { id: 'appointment-test', ...inserted } : [], error: null }
           case 'blocked_slots': return { data: [], error: null }
-          case 'barbers': return { data: { user_id: 'barber-user-test', display_name: 'Barbero', notification_email: true }, error: null }
-          case 'shops': return { data: { name: 'Barbería de prueba' }, error: null }
+          case 'barbers': return { data: { user_id: 'barber-user-test', shop_id: 'shop-test', is_active: true, display_name: 'Barbero', notification_email: true }, error: null }
+          case 'shops': return { data: { name: 'Barbería de prueba', timezone: 'Europe/Madrid' }, error: null }
           case 'customers': return { data: { id: body.clientId, full_name: 'Cliente', phone: '+34600000000' }, error: null }
           default: throw new Error(`Unexpected database table: ${table}`)
         }
@@ -91,10 +94,25 @@ test('new web reservations are inserted and returned confirmed without barber ac
   assert.equal(appointment.status, 'confirmed', 'return the confirmed persisted booking')
   assert.deepEqual(appointment, { id: 'appointment-test', ...inserts[0] })
   assert.equal(appointment.client_id, body.clientId)
+  assert.equal(appointment.starts_at, '2030-06-10T10:00:00.000Z', 'store the real instant')
   assert.equal(appointment.ends_at, '2030-06-10T10:30:00.000Z')
   assert.equal(appointment.reminder_sent, false)
   assert.equal(emails.length, 2)
   assert.match(emails[0].subject, /Cita confirmada/)
   assert.match(emails[0].html, /Cita confirmada/)
+  for (const email of emails) assert.match(email.html, />12:00</, 'emails show the shop time')
   for (const email of emails) assert.doesNotMatch(email.html, /pendiente|aceptaci[oó]n/i)
+})
+
+test('a signed-in user cannot book on behalf of someone else', async () => {
+  const { POST } = loadRoute({
+    '@/lib/supabase/server': { createClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: 'intruder' } } }) } }) },
+    '@/lib/supabase/admin': { supabaseAdmin: { from() { throw new Error('must not reach the database') } } },
+    resend: { Resend: class {} },
+  })
+  const response = await POST(new Request('https://app.example.test/api/appointments', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ barberId: 'b', serviceId: 's', clientId: 'victim', startsAt: '2030-06-10T12:00:00' }),
+  }))
+  assert.equal(response.status, 403)
 })

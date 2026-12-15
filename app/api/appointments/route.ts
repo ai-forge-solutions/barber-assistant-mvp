@@ -6,11 +6,15 @@ import { Resend } from 'resend'
 import { confirmationEmailHtml } from '@/lib/emails/confirmation'
 import { newAppointmentEmailHtml } from '@/lib/emails/new-appointment'
 import { getCustomer } from '@/lib/auth/customers'
+import { getBarberShop } from '@/lib/booking/barber-shop'
+import { validateBooking } from '@/lib/booking/validate'
+import { DEFAULT_TIMEZONE, dayBounds } from '@/lib/utils/timezone'
 
 const resend = new Resend(process.env.RESEND_API_KEY)
 
 // ─── POST /api/appointments ───────────────────────────────────────────────────
 // Body: { barberId, serviceId, clientId, startsAt }
+// startsAt is the shop's wall clock (YYYY-MM-DDTHH:mm:ss) or an instant with explicit offset.
 export async function POST(request: NextRequest) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -26,49 +30,11 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  // Fetch service to get duration
-  const { data: service, error: serviceError } = await supabaseAdmin
-    .from('services')
-    .select('id, name, duration_min, price, shop_id')
-    .eq('id', serviceId)
-    .maybeSingle()
+  // Clients book for themselves only; the dashboard has its own endpoints.
+  if (clientId !== user.id) return Response.json({ error: 'Forbidden' }, { status: 403 })
 
-  if (serviceError || !service) {
-    return Response.json({ error: 'Service not found' }, { status: 404 })
-  }
-
-  const startsAtDate = new Date(startsAt)
-  const endsAtDate = new Date(startsAtDate.getTime() + service.duration_min * 60 * 1000)
-  const endsAt = endsAtDate.toISOString()
-
-  // Race condition check: verify no overlapping appointment exists
-  const { data: conflicts } = await supabaseAdmin
-    .from('appointments')
-    .select('id')
-    .eq('barber_id', barberId)
-    .not('status', 'in', '("cancelled")')
-    .lt('starts_at', endsAt)
-    .gt('ends_at', startsAt)
-
-  if (conflicts && conflicts.length > 0) {
-    return Response.json({ error: 'This slot is no longer available' }, { status: 409 })
-  }
-
-  // Verify the requested slot does not overlap a manual block, vacation or holiday
-  const { data: blockedConflicts, error: blockedConflictError } = await supabaseAdmin
-    .from('blocked_slots')
-    .select('id')
-    .eq('barber_id', barberId)
-    .lt('starts_at', endsAt)
-    .gt('ends_at', startsAt)
-
-  if (blockedConflictError) {
-    return Response.json({ error: 'Failed to verify blocked slots' }, { status: 500 })
-  }
-
-  if (blockedConflicts && blockedConflicts.length > 0) {
-    return Response.json({ error: 'This day is blocked by the barber' }, { status: 409 })
-  }
+  const check = await validateBooking({ barberId, serviceId, startsAt })
+  if (!check.ok) return Response.json({ error: check.error }, { status: check.status })
 
   // Insert appointment
   const { data: appointment, error: insertError } = await supabaseAdmin
@@ -76,21 +42,25 @@ export async function POST(request: NextRequest) {
     .insert({
       barber_id: barberId,
       service_id: serviceId,
-      client_id: clientId,
-      starts_at: startsAt,
-      ends_at: endsAt,
+      client_id: user.id,
+      starts_at: check.startsAt,
+      ends_at: check.endsAt,
       status: 'confirmed',
       reminder_sent: false,
     })
     .select()
     .single()
 
+  // appointments_barber_no_overlap: someone took the slot between the check and the insert
+  if (insertError?.code === '23P01') {
+    return Response.json({ error: 'This slot is no longer available' }, { status: 409 })
+  }
   if (insertError || !appointment) {
     return Response.json({ error: 'Failed to create appointment' }, { status: 500 })
   }
 
   // Trigger emails (fire and forget — don't block response on email delivery)
-  triggerEmails(appointment, service).catch(console.error)
+  triggerEmails(appointment, check.service, check.shop.timezone).catch(console.error)
 
   return Response.json(appointment, { status: 201 })
 }
@@ -146,14 +116,18 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  let timezone = DEFAULT_TIMEZONE
+  if (barberId) timezone = (await getBarberShop(barberId))?.timezone ?? DEFAULT_TIMEZONE
+
   if (shopId) {
     const { data: shopRow } = await supabaseAdmin
       .from('shops')
-      .select('id')
+      .select('id, timezone')
       .eq('id', shopId)
       .eq('owner_id', user.id)
       .maybeSingle()
     if (!shopRow) return Response.json({ error: 'Forbidden' }, { status: 403 })
+    timezone = shopRow.timezone || timezone
   }
 
   let query = supabaseAdmin
@@ -161,15 +135,15 @@ export async function GET(request: NextRequest) {
     .select(`
       *,
       service:service_id ( id, name, duration_min, price, shop_id ),
-      barber:barber_id ( id, display_name, user_id )
+      barber:barber_id ( id, display_name, user_id, shop:shop_id ( name, slug, timezone ) )
     `)
 
   if (barberId) query = query.eq('barber_id', barberId)
   if (effectiveClientId) query = query.eq('client_id', effectiveClientId)
   if (date) {
-    query = query
-      .gte('starts_at', `${date}T00:00:00`)
-      .lte('starts_at', `${date}T23:59:59`)
+    const bounds = dayBounds(date, timezone)
+    if (!bounds) return Response.json({ error: 'Invalid date format. Use YYYY-MM-DD' }, { status: 400 })
+    query = query.gte('starts_at', bounds.from).lt('starts_at', bounds.to)
   }
 
   if (shopId) {
@@ -195,7 +169,8 @@ export async function GET(request: NextRequest) {
 // ─── Email helper ─────────────────────────────────────────────────────────────
 async function triggerEmails(
   appointment: { id: string; barber_id: string; service_id: string; client_id: string; starts_at: string },
-  service: { name: string; price: number; shop_id: string }
+  service: { name: string; price: number; shop_id: string },
+  timezone: string
 ) {
   // Fetch all details needed for emails
   const [barberResult, shopResult, clientResult] = await Promise.all([
@@ -248,6 +223,7 @@ async function triggerEmails(
           serviceName: service.name,
           servicePrice: service.price,
           startsAt: appointment.starts_at,
+          timezone,
           cancelUrl,
         }),
       })
@@ -271,6 +247,7 @@ async function triggerEmails(
           serviceName: service.name,
           servicePrice: service.price,
           startsAt: appointment.starts_at,
+          timezone,
         }),
       })
     )

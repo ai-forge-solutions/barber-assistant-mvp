@@ -1,3 +1,5 @@
+import { longDateLabel, timeIn } from '@/lib/utils/timezone'
+
 export interface NewAppointmentEmailData {
   barberName: string
   clientName: string
@@ -7,21 +9,13 @@ export interface NewAppointmentEmailData {
   serviceName: string
   servicePrice: number
   startsAt: string // ISO timestamp
+  timezone: string // shop timezone
 }
 
 /** Returns an HTML email body for new appointment notification sent to the barber */
 export function newAppointmentEmailHtml(data: NewAppointmentEmailData): string {
-  const date = new Date(data.startsAt)
-  const formattedDate = date.toLocaleDateString('es-ES', {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  })
-  const formattedTime = date.toLocaleTimeString('es-ES', {
-    hour: '2-digit',
-    minute: '2-digit',
-  })
+  const formattedDate = longDateLabel(data.startsAt, data.timezone)
+  const formattedTime = timeIn(data.startsAt, data.timezone)
 
   const rows = [
     ['Cliente', data.clientName],

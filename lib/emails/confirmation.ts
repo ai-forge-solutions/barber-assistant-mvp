@@ -1,3 +1,5 @@
+import { longDateLabel, timeIn } from '@/lib/utils/timezone'
+
 export interface ConfirmationEmailData {
   clientName: string
   shopName: string
@@ -5,22 +7,14 @@ export interface ConfirmationEmailData {
   serviceName: string
   servicePrice: number
   startsAt: string // ISO timestamp
+  timezone: string // shop timezone
   cancelUrl: string
 }
 
 /** Returns a plain-text HTML email body for appointment confirmation sent to the client */
 export function confirmationEmailHtml(data: ConfirmationEmailData): string {
-  const date = new Date(data.startsAt)
-  const formattedDate = date.toLocaleDateString('es-ES', {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  })
-  const formattedTime = date.toLocaleTimeString('es-ES', {
-    hour: '2-digit',
-    minute: '2-digit',
-  })
+  const formattedDate = longDateLabel(data.startsAt, data.timezone)
+  const formattedTime = timeIn(data.startsAt, data.timezone)
 
   return `
 <!DOCTYPE html>
