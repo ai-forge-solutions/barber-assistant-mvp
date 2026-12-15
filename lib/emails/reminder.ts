@@ -1,25 +1,19 @@
+import { longDateLabel, timeIn } from '@/lib/utils/timezone'
+
 export interface ReminderEmailData {
   clientName: string
   shopName: string
   barberName: string
   serviceName: string
   startsAt: string // ISO timestamp
+  timezone: string // shop timezone
   cancelUrl: string
 }
 
 /** Returns a plain-text HTML email body for 24h reminder sent to the client */
 export function reminderEmailHtml(data: ReminderEmailData): string {
-  const date = new Date(data.startsAt)
-  const formattedDate = date.toLocaleDateString('es-ES', {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  })
-  const formattedTime = date.toLocaleTimeString('es-ES', {
-    hour: '2-digit',
-    minute: '2-digit',
-  })
+  const formattedDate = longDateLabel(data.startsAt, data.timezone)
+  const formattedTime = timeIn(data.startsAt, data.timezone)
 
   return `
 <!DOCTYPE html>

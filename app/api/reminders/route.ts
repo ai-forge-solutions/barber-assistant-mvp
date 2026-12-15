@@ -4,6 +4,7 @@ import { signCancelToken } from '@/lib/utils/jwt'
 import { Resend } from 'resend'
 import { reminderEmailHtml } from '@/lib/emails/reminder'
 import { getCustomer } from '@/lib/auth/customers'
+import { DEFAULT_TIMEZONE } from '@/lib/utils/timezone'
 
 const resend = new Resend(process.env.RESEND_API_KEY)
 
@@ -57,11 +58,12 @@ export async function GET(request: NextRequest) {
         const service = Array.isArray(appt.service) ? appt.service[0] : appt.service
         const barber = Array.isArray(appt.barber) ? appt.barber[0] : appt.barber
 
-        if (!service || !barber) return
+        // Clients without an account have no email to remind
+        if (!service || !barber || !appt.client_id) return
 
         // Fetch shop and users in parallel
         const [shopResult, clientResult, barberUserResult] = await Promise.all([
-          supabaseAdmin.from('shops').select('name').eq('id', service.shop_id).maybeSingle(),
+          supabaseAdmin.from('shops').select('name, timezone').eq('id', service.shop_id).maybeSingle(),
           supabaseAdmin.auth.admin.getUserById(appt.client_id),
           supabaseAdmin.auth.admin.getUserById(barber.user_id),
         ])
@@ -89,6 +91,7 @@ export async function GET(request: NextRequest) {
             barberName,
             serviceName: service.name,
             startsAt: appt.starts_at,
+            timezone: shop.timezone || DEFAULT_TIMEZONE,
             cancelUrl,
           }),
         })
