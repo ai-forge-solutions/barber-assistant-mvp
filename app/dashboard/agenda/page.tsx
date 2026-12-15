@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { format, addDays, subDays } from 'date-fns'
 import { es } from 'date-fns/locale'
 import AppointmentCard, { AppointmentCardData } from '@/components/ui/AppointmentCard'
+import PhoneLink from '@/components/dashboard/PhoneLink'
+import { ghostButton, primaryButton } from '@/components/dashboard/styles'
 import { DEFAULT_TIMEZONE, timeIn } from '@/lib/utils/timezone'
 import StatusBadge, { AppointmentStatus } from '@/components/ui/StatusBadge'
 
@@ -17,9 +19,8 @@ interface Appointment {
   starts_at: string
   ends_at: string
   status: AppointmentStatus
-  client_id: string
+  client?: { key: string; fullName: string; phone: string } | null
   service: { name: string; duration_min: number; price: number }
-  profiles?: { full_name?: string; email?: string }
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -66,7 +67,12 @@ export default function AgendaPage() {
         const active = barberData.filter((b) => b.is_active)
         setBarbers(active)
         const mine = barberData.find((b: Barber & { user_id?: string }) => b.user_id === shopData.owner_id)
-        setSelectedBarberId(mine?.id ?? active[0]?.id ?? barberData[0].id)
+        // "Ver en la agenda" after booking links to that day and barber
+        const params = new URLSearchParams(window.location.search)
+        const day = params.get('dia') ?? ''
+        if (/^\d{4}-\d{2}-\d{2}$/.test(day)) setSelectedDate(new Date(`${day}T12:00:00`))
+        const linked = active.find((b) => b.id === params.get('barbero'))
+        setSelectedBarberId(linked?.id ?? mine?.id ?? active[0]?.id ?? barberData[0].id)
       }
       setLoading(false)
     }
@@ -176,7 +182,7 @@ export default function AgendaPage() {
       id: a.id,
       status: a.status,
       time: timeLabel(a.starts_at),
-      clientName: a.profiles?.full_name ?? a.profiles?.email ?? 'Cliente',
+      clientName: a.client?.fullName ?? 'Cliente',
       service: a.service?.name ?? '—',
       duration: a.service?.duration_min ?? 0,
     }
@@ -248,6 +254,12 @@ export default function AgendaPage() {
         </div>
 
         <div className="flex flex-col gap-2 border-t border-[#E5E5E5] p-3">
+          <Link
+            href={`/dashboard/agenda/nueva?dia=${dateKey(selectedDate)}&barbero=${selectedBarberId}`}
+            className={primaryButton}
+          >
+            Dar cita
+          </Link>
           <button
             onClick={() => setShowBlockModal(true)}
             className="w-full min-h-[44px] rounded-sm bg-[#111111] px-5 py-3 font-['Oswald'] text-[13px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#1A3A6B] active:scale-[0.98]"
@@ -329,7 +341,7 @@ export default function AgendaPage() {
 
             {/* Client info */}
             <p className="font-['Oswald'] font-bold text-[22px] text-[#111111] mb-1">
-              {activeAppt.profiles?.full_name ?? activeAppt.profiles?.email ?? 'Cliente'}
+              {activeAppt.client?.fullName ?? 'Cliente'}
             </p>
             <p className="font-['DM_Sans'] text-[14px] text-[#555555] mb-4">
               {activeAppt.service?.name} · {activeAppt.service?.duration_min} min · {activeAppt.service?.price}€
@@ -337,6 +349,13 @@ export default function AgendaPage() {
             <p className="font-['DM_Sans'] text-[13px] text-[#999999] mb-6">
               {timeLabel(activeAppt.starts_at)} → {timeLabel(activeAppt.ends_at)}
             </p>
+
+            {activeAppt.client && (
+              <div className="flex items-center justify-between gap-3 mb-4">
+                <PhoneLink phone={activeAppt.client.phone} name={activeAppt.client.fullName} />
+                <Link href={`/dashboard/clientes/${activeAppt.client.key}`} className={ghostButton}>Ver ficha</Link>
+              </div>
+            )}
 
             {/* Action buttons by status */}
             {activeAppt.status === 'pending' && (

@@ -1,16 +1,13 @@
 import type { NextRequest } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { supabaseAdmin } from '@/lib/supabase/admin'
-import { signCancelToken } from '@/lib/utils/jwt'
-import { Resend } from 'resend'
-import { confirmationEmailHtml } from '@/lib/emails/confirmation'
-import { newAppointmentEmailHtml } from '@/lib/emails/new-appointment'
 import { getCustomer } from '@/lib/auth/customers'
 import { getBarberShop } from '@/lib/booking/barber-shop'
+import { insertAppointment } from '@/lib/booking/create'
+import { sendBookingEmails } from '@/lib/booking/emails'
 import { validateBooking } from '@/lib/booking/validate'
+import { withClientContacts } from '@/lib/dashboard/clients'
 import { DEFAULT_TIMEZONE, dayBounds } from '@/lib/utils/timezone'
-
-const resend = new Resend(process.env.RESEND_API_KEY)
 
 // ─── POST /api/appointments ───────────────────────────────────────────────────
 // Body: { barberId, serviceId, clientId, startsAt }
@@ -36,31 +33,20 @@ export async function POST(request: NextRequest) {
   const check = await validateBooking({ barberId, serviceId, startsAt })
   if (!check.ok) return Response.json({ error: check.error }, { status: check.status })
 
-  // Insert appointment
-  const { data: appointment, error: insertError } = await supabaseAdmin
-    .from('appointments')
-    .insert({
-      barber_id: barberId,
-      service_id: serviceId,
-      client_id: user.id,
-      starts_at: check.startsAt,
-      ends_at: check.endsAt,
-      status: 'confirmed',
-      reminder_sent: false,
-    })
-    .select()
-    .single()
+  const appointment = await insertAppointment(check, barberId, { client_id: user.id })
+  if (appointment instanceof Response) return appointment
 
-  // appointments_barber_no_overlap: someone took the slot between the check and the insert
-  if (insertError?.code === '23P01') {
-    return Response.json({ error: 'This slot is no longer available' }, { status: 409 })
-  }
-  if (insertError || !appointment) {
-    return Response.json({ error: 'Failed to create appointment' }, { status: 500 })
-  }
-
-  // Trigger emails (fire and forget — don't block response on email delivery)
-  triggerEmails(appointment, check.service, check.shop.timezone).catch(console.error)
+  // Fire and forget — don't block the response on email delivery
+  getCustomer(user)
+    .then((customer) => sendBookingEmails({
+      appointment, service: check.service, shop: check.shop,
+      client: {
+        name: customer?.full_name || user.email || 'Cliente',
+        email: user.email ?? '',
+        phone: customer?.phone ?? '',
+      },
+    }))
+    .catch(console.error)
 
   return Response.json(appointment, { status: 201 })
 }
@@ -163,95 +149,12 @@ export async function GET(request: NextRequest) {
     return Response.json({ error: 'Failed to fetch appointments' }, { status: 500 })
   }
 
-  return Response.json(data)
-}
-
-// ─── Email helper ─────────────────────────────────────────────────────────────
-async function triggerEmails(
-  appointment: { id: string; barber_id: string; service_id: string; client_id: string; starts_at: string },
-  service: { name: string; price: number; shop_id: string },
-  timezone: string
-) {
-  // Fetch all details needed for emails
-  const [barberResult, shopResult, clientResult] = await Promise.all([
-    supabaseAdmin
-      .from('barbers')
-      .select('user_id, display_name, notification_email')
-      .eq('id', appointment.barber_id)
-      .maybeSingle(),
-    supabaseAdmin
-      .from('shops')
-      .select('name')
-      .eq('id', service.shop_id)
-      .maybeSingle(),
-    supabaseAdmin.auth.admin.getUserById(appointment.client_id),
-  ])
-
-  const barber = barberResult.data
-  const shop = shopResult.data
-  const clientUser = clientResult.data?.user
-
-  if (!barber || !shop || !clientUser) return
-
-  // Fetch barber's user email
-  const barberUserResult = await supabaseAdmin.auth.admin.getUserById(barber.user_id)
-  const barberUser = barberUserResult.data?.user
-
-  const clientEmail = clientUser.email
-  const customer = await getCustomer(clientUser)
-  const clientName = customer?.full_name || clientUser.user_metadata?.full_name || clientUser.email || 'Cliente'
-  const clientPhone = customer?.phone || clientUser.user_metadata?.phone || ''
-  const barberName = barber.display_name || barberUser?.user_metadata?.full_name || barberUser?.email || 'Barbero'
-
-  const cancelToken = await signCancelToken(appointment.id)
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'
-  const cancelUrl = `${appUrl}/api/cancel/${cancelToken}`
-
-  const emailPromises: Promise<unknown>[] = []
-
-  // Confirmation to client
-  if (clientEmail) {
-    emailPromises.push(
-      resend.emails.send({
-        from: `${shop.name} <noreply@${process.env.RESEND_DOMAIN ?? 'resend.dev'}>`,
-        to: clientEmail,
-        subject: `Cita confirmada — ${shop.name}`,
-        html: confirmationEmailHtml({
-          clientName,
-          shopName: shop.name,
-          barberName,
-          serviceName: service.name,
-          servicePrice: service.price,
-          startsAt: appointment.starts_at,
-          timezone,
-          cancelUrl,
-        }),
-      })
-    )
+  // Contact details only for an agenda whose access was verified above
+  if (!barberId && !shopId) return Response.json(data)
+  try {
+    return Response.json(await withClientContacts(data ?? []))
+  } catch (contactError) {
+    console.error('[appointments] client contacts failed:', contactError)
+    return Response.json({ error: 'Failed to fetch appointments' }, { status: 500 })
   }
-
-  // Notification to the corresponding barber (if notifications enabled)
-  const barberEmail = barber.notification_email ? barberUser?.email : null
-  if (barberEmail) {
-    emailPromises.push(
-      resend.emails.send({
-        from: `${shop.name} <noreply@${process.env.RESEND_DOMAIN ?? 'resend.dev'}>`,
-        to: barberEmail,
-        subject: `Nueva cita — ${clientName}`,
-        html: newAppointmentEmailHtml({
-          barberName,
-          clientName,
-          clientEmail: clientEmail ?? '',
-          clientPhone,
-          shopName: shop.name,
-          serviceName: service.name,
-          servicePrice: service.price,
-          startsAt: appointment.starts_at,
-          timezone,
-        }),
-      })
-    )
-  }
-
-  await Promise.allSettled(emailPromises)
 }
